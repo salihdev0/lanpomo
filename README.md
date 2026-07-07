@@ -56,6 +56,20 @@ open /Applications/Lanpomo.app
 
 Session-complete notifications are sent through browser notifications on connected devices and through a native macOS notification on the host machine when available.
 
+If `@latest` resolves to an older cached release, install a specific version:
+
+```bash
+go install github.com/salihdev0/lanpomo/cmd/lanpomo@v0.0.2
+go install github.com/salihdev0/lanpomo/cmd/lanpomo-macos@v0.0.2
+```
+
+For unreleased development builds, install from `main`:
+
+```bash
+go install github.com/salihdev0/lanpomo/cmd/lanpomo@main
+go install github.com/salihdev0/lanpomo/cmd/lanpomo-macos@main
+```
+
 ## Features
 
 - Shared LAN Pomodoro rooms
