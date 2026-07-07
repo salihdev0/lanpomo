@@ -1,0 +1,289 @@
+package templates
+
+import (
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/salihdev0/lanpomo/internal/app"
+)
+
+type PageData struct {
+	Asset func(string) string
+	PeerID string
+	PeerName string
+	LANURL string
+	Sessions []app.Session
+	Session app.Session
+}
+
+templ Home(data PageData) {
+	@layout(data, "Lanpomo") {
+		<main class="mx-auto grid min-h-screen w-full max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[340px_1fr]">
+			<aside class="space-y-4">
+				<section class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+					<div class="mb-3 flex items-center justify-between">
+						<h1 class="text-xl font-semibold tracking-normal">Lanpomo</h1>
+						<span class="rounded-full bg-panel-muted px-2 py-1 text-xs text-ink-soft">LAN</span>
+					</div>
+					<form class="space-y-3" method="post" action="/profile">
+						<label class="block text-sm font-medium" for="name">Display name</label>
+						<div class="flex gap-2">
+							<input class="min-w-0 flex-1 rounded-md border border-line bg-white px-3 py-2 text-sm" id="name" name="name" value={ data.PeerName }/>
+							<button class="rounded-md bg-foreground px-3 py-2 text-sm font-medium text-white" type="submit">Save</button>
+						</div>
+					</form>
+					<p class="mt-4 break-all text-xs text-ink-soft">{ data.LANURL }</p>
+				</section>
+				<section class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+					<h2 class="mb-3 text-sm font-semibold">Create session</h2>
+					<form class="space-y-3" method="post" action="/sessions">
+						<input class="w-full rounded-md border border-line px-3 py-2 text-sm" name="name" placeholder="Room name" value="Focus room"/>
+						<div class="grid grid-cols-3 gap-2">
+							<label class="text-xs text-ink-soft">Focus<input class="mt-1 w-full rounded-md border border-line px-2 py-2 text-sm" name="focus" type="number" min="1" value="25"/></label>
+							<label class="text-xs text-ink-soft">Break<input class="mt-1 w-full rounded-md border border-line px-2 py-2 text-sm" name="break" type="number" min="1" value="5"/></label>
+							<label class="text-xs text-ink-soft">Rounds<input class="mt-1 w-full rounded-md border border-line px-2 py-2 text-sm" name="rounds" type="number" min="1" value="4"/></label>
+						</div>
+						<button class="w-full rounded-md bg-focus px-3 py-2 text-sm font-semibold text-white" type="submit">Start room</button>
+					</form>
+				</section>
+			</aside>
+			<section class="space-y-4">
+				<div class="flex items-center justify-between">
+					<h2 class="text-base font-semibold">Shared sessions</h2>
+					<button class="rounded-md border border-line px-3 py-2 text-sm" hx-get="/discover" hx-target="#discovered" hx-swap="innerHTML">Scan LAN</button>
+				</div>
+				<div id="discovered" hx-get="/discover" hx-trigger="load, every 10s" hx-swap="innerHTML"></div>
+				<div class="grid gap-3">
+					for _, session := range data.Sessions {
+						<a class="rounded-lg border border-line bg-panel p-4 shadow-sm transition hover:border-focus" href={ "/sessions/" + session.ID }>
+							<div class="flex items-center justify-between gap-4">
+								<div>
+									<div class="font-semibold">{ session.Name }</div>
+									<div class="mt-1 text-sm text-ink-soft">{ fmt.Sprintf("%d people · round %d/%d", len(session.Peers), session.CurrentRound, session.Rounds) }</div>
+								</div>
+								<span class="rounded-full bg-panel-muted px-2 py-1 text-xs">{ string(session.Status) }</span>
+							</div>
+						</a>
+					}
+					if len(data.Sessions) == 0 {
+						<div class="rounded-lg border border-dashed border-line p-8 text-center text-sm text-ink-soft">No local sessions yet.</div>
+					}
+				</div>
+			</section>
+		</main>
+	}
+}
+
+templ SessionPage(data PageData) {
+	@layout(data, data.Session.Name) {
+		<main class="mx-auto min-h-screen w-full max-w-5xl px-4 py-5" data-session-id={ data.Session.ID }>
+			<header class="mb-5 flex flex-wrap items-center justify-between gap-3">
+				<a class="text-sm text-ink-soft" href="/">← Rooms</a>
+				<div class="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+					<button class="rounded-md border border-line px-2 py-1 text-xs text-foreground" type="button" data-enable-notifications>Enable notifications</button>
+					<span>events:</span><span data-event-status>connecting</span>
+				</div>
+			</header>
+			<div id="session-notice" class="mb-4 hidden rounded-lg border border-line bg-panel p-3 text-sm shadow-sm"></div>
+			<div id="session-state">
+				@SessionState(data.Session, data.PeerID)
+			</div>
+		</main>
+	}
+}
+
+templ SessionState(session app.Session, peerID string) {
+	<section class="grid gap-4 lg:grid-cols-[1fr_280px]">
+		@TimerPanel(session, peerID)
+		<aside class="space-y-4">
+			@ParticipantsPanel(session, peerID)
+			@JoinPanel(session)
+			@ChatPanel(session)
+		</aside>
+	</section>
+}
+
+templ TimerPanel(session app.Session, peerID string) {
+	<div id="timer-panel" class="rounded-lg border border-line bg-panel p-5 shadow-sm">
+		@TimerPanelInner(session, peerID)
+	</div>
+}
+
+templ TimerPanelInner(session app.Session, peerID string) {
+	<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+		<div>
+			<h1 class="text-2xl font-semibold">{ session.Name }</h1>
+			<p class="mt-1 text-sm text-ink-soft">{ fmt.Sprintf("Round %d of %d · %s", session.CurrentRound, session.Rounds, session.Phase) }</p>
+		</div>
+		<span class={ statusClass(session.Status) }>{ string(session.Status) }</span>
+	</div>
+	<div class="grid place-items-center py-10">
+		<div class={ timerRingClass(session.Phase) }>
+			<div class="text-center">
+				<div class="text-6xl font-semibold tabular-nums">{ formatDuration(session.Remaining) }</div>
+				<div class="mt-2 text-sm uppercase tracking-wide text-ink-soft">{ string(session.Phase) }</div>
+			</div>
+		</div>
+	</div>
+	if session.CanControl(peerID) {
+		<div class="flex flex-wrap justify-center gap-2">
+			if session.Status == app.StatusActive {
+				<button class="rounded-md border border-line px-4 py-2 text-sm font-medium" hx-post={ "/sessions/" + session.ID + "/pause" } hx-target="#session-state" hx-swap="innerHTML">Pause</button>
+			} else if session.Status == app.StatusPaused {
+				<button class="rounded-md bg-focus px-4 py-2 text-sm font-semibold text-white" hx-post={ "/sessions/" + session.ID + "/resume" } hx-target="#session-state" hx-swap="innerHTML">Resume</button>
+			} else {
+				<button class="rounded-md bg-focus px-4 py-2 text-sm font-semibold text-white" hx-post={ "/sessions/" + session.ID + "/start" } hx-target="#session-state" hx-swap="innerHTML">Start</button>
+			}
+			<button class="rounded-md border border-line px-4 py-2 text-sm font-medium" hx-post={ "/sessions/" + session.ID + "/skip" } hx-target="#session-state" hx-swap="innerHTML">Skip</button>
+			<button class="rounded-md border border-line px-4 py-2 text-sm font-medium" hx-post={ "/sessions/" + session.ID + "/reset" } hx-target="#session-state" hx-swap="innerHTML">Reset</button>
+		</div>
+	} else {
+		<p class="text-center text-sm text-ink-soft">Only the host can control this timer.</p>
+	}
+}
+
+templ ParticipantsPanel(session app.Session, peerID string) {
+	<div id="participants-panel" class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+		<h2 class="mb-3 text-sm font-semibold">Participants</h2>
+		<ul class="space-y-2">
+			for _, peer := range sortedPeers(session.Peers) {
+				<li class="flex items-center justify-between rounded-md bg-panel-muted px-3 py-2 text-sm">
+					<span>{ peer.Name }</span>
+					if peer.Host {
+						<span class="text-xs text-ink-soft">host</span>
+					}
+				</li>
+			}
+		</ul>
+		if session.HostPeerID == peerID {
+			<form class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4" hx-post={ "/sessions/" + session.ID + "/permissions" } hx-target="#session-state" hx-swap="innerHTML">
+				<label class="text-sm font-medium" for="shared-control">Shared controls</label>
+				<input
+					id="shared-control"
+					name="shared_control"
+					type="checkbox"
+					class="h-5 w-5"
+					if session.AllowEveryoneControl {
+						checked
+					}
+					hx-post={ "/sessions/" + session.ID + "/permissions" }
+					hx-target="#session-state"
+					hx-swap="innerHTML"
+				/>
+			</form>
+		} else if session.AllowEveryoneControl {
+			<p class="mt-4 border-t border-line pt-4 text-xs text-ink-soft">Shared controls are enabled.</p>
+		}
+	</div>
+}
+
+templ JoinPanel(session app.Session) {
+	<div class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+		<h2 class="mb-2 text-sm font-semibold">Join link</h2>
+		<p class="break-all text-xs text-ink-soft">{ "/sessions/" + session.ID }</p>
+	</div>
+}
+
+templ ChatPanel(session app.Session) {
+	<div id="chat-panel" class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+		<h2 class="mb-3 text-sm font-semibold">Chat</h2>
+		@ChatMessages(session)
+		<form id="chat-form" class="flex gap-2" hx-post={ "/sessions/" + session.ID + "/messages" } hx-target="#session-state" hx-swap="innerHTML" hx-on::after-request="if (event.detail.successful) this.reset()">
+			<input class="min-w-0 flex-1 rounded-md border border-line px-3 py-2 text-sm" name="message" maxlength="500" placeholder="Message"/>
+			<button class="rounded-md bg-foreground px-3 py-2 text-sm font-medium text-white" type="submit">Send</button>
+		</form>
+	</div>
+}
+
+templ ChatMessages(session app.Session) {
+	<div id="chat-messages" class="mb-3 max-h-64 space-y-3 overflow-y-auto rounded-md bg-panel-muted p-3">
+		if len(session.Messages) == 0 {
+			<p class="text-sm text-ink-soft">No messages yet.</p>
+		}
+		for _, message := range session.Messages {
+			<div class="text-sm">
+				<div class="mb-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
+					<span class="font-medium text-foreground">{ message.PeerName }</span>
+					<time>{ formatClock(message.CreatedAt) }</time>
+				</div>
+				<p class="break-words">{ message.Text }</p>
+			</div>
+		}
+	</div>
+}
+
+templ DiscoveryList(items []app.DiscoveredSession) {
+	<div class="rounded-lg border border-line bg-panel p-4 shadow-sm">
+		<h3 class="mb-3 text-sm font-semibold">Discovered on LAN</h3>
+		if len(items) == 0 {
+			<p class="text-sm text-ink-soft">No Lanpomo server found. Use the LAN URL manually.</p>
+		}
+		for _, item := range items {
+			<a class="mb-2 block rounded-md border border-line px-3 py-2 text-sm hover:border-focus" href={ item.URL }>{ item.Name } · { item.URL }</a>
+		}
+	</div>
+}
+
+templ layout(data PageData, title string) {
+	<!doctype html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href={ data.Asset("web/style.css") }/>
+			<script type="module" src={ data.Asset("web/app.js") }></script>
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+func formatDuration(value time.Duration) string {
+	if value < 0 {
+		value = 0
+	}
+	total := int(value.Round(time.Second).Seconds())
+	return fmt.Sprintf("%02d:%02d", total/60, total%60)
+}
+
+func formatClock(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.Format("15:04")
+}
+
+func statusClass(status app.SessionStatus) string {
+	base := "rounded-full px-2 py-1 text-xs font-medium "
+	if status == app.StatusActive {
+		return base + "bg-break text-white"
+	}
+	if status == app.StatusPaused {
+		return base + "bg-panel-muted text-foreground"
+	}
+	return base + "bg-line text-foreground"
+}
+
+func timerRingClass(phase app.Phase) string {
+	if phase == app.PhaseBreak {
+		return "grid aspect-square w-full max-w-[360px] place-items-center rounded-full border-[14px] border-break/80 bg-panel-muted"
+	}
+	return "grid aspect-square w-full max-w-[360px] place-items-center rounded-full border-[14px] border-focus/80 bg-panel-muted"
+}
+
+func sortedPeers(peers map[string]app.Peer) []app.Peer {
+	out := make([]app.Peer, 0, len(peers))
+	for _, peer := range peers {
+		out = append(out, peer)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Host != out[j].Host {
+			return out[i].Host
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}

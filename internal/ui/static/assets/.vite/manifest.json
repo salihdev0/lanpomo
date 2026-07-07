@@ -1,0 +1,11 @@
+{
+  "web/app.js": {
+    "file": "app.js",
+    "name": "app",
+    "src": "web/app.js",
+    "isEntry": true,
+    "css": [
+      "app.css"
+    ]
+  }
+}
