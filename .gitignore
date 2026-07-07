@@ -1,5 +1,5 @@
 node_modules/
-lanpomo
-lanpomo-macos
+/lanpomo
+/lanpomo-macos
 dist/
 .DS_Store

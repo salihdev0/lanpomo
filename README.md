@@ -59,8 +59,8 @@ Session-complete notifications are sent through browser notifications on connect
 If `@latest` resolves to an older cached release, install a specific version:
 
 ```bash
-go install github.com/salihdev0/lanpomo/cmd/lanpomo@v0.0.2
-go install github.com/salihdev0/lanpomo/cmd/lanpomo-macos@v0.0.2
+go install github.com/salihdev0/lanpomo/cmd/lanpomo@v0.0.3
+go install github.com/salihdev0/lanpomo/cmd/lanpomo-macos@v0.0.3
 ```
 
 For unreleased development builds, install from `main`:
